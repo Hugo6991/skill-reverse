@@ -278,7 +278,7 @@ export class ResearchWorkflow extends WorkflowEntrypoint<AppEnv, ResearchWorkflo
           await addJobCost(
             this.env.DB,
             jobId,
-            Math.ceil(result.posts.length * 0.015)
+            result.estimatedCents ?? Math.ceil(result.posts.length * 0.015)
           );
           return result;
         }

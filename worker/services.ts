@@ -841,12 +841,14 @@ export async function fetchSocialEvidence(
   env: AppEnv,
   creator: CreatorIdentity,
   targetUrl: string
-): Promise<{ posts: SocialPost[]; degraded?: string }> {
-  if (!env.TWITTERAPI_KEY) {
+): Promise<{ posts: SocialPost[]; degraded?: string; estimatedCents?: number }> {
+  const blipbirdKey = env.BLIPBIRD_API_KEY?.trim();
+  const key = blipbirdKey || env.TWITTERAPI_KEY;
+  if (!key) {
     return {
       posts: [],
       degraded:
-        "Social provenance: TwitterAPI.io is unavailable, so the optional X timeline was skipped; the rest of the research continued"
+        "Social provenance: X search is unavailable, so the optional X timeline was skipped; the rest of the research continued"
     };
   }
   const handle = creator.handle;
@@ -869,20 +871,30 @@ export async function fetchSocialEvidence(
     `from:${handle} workflow`
   ];
   const posts: SocialPost[] = [];
+  const host = blipbirdKey ? "api.blipbird.com" : "api.twitterapi.io";
+  let billablePosts = 0;
+  // Blipbird search is $0.30 per 1,000 raw results. Round once at the job boundary.
+  const estimate = () => blipbirdKey ? { estimatedCents: Math.ceil(billablePosts * 3 / 100) } : {};
   try {
     for (const query of queries) {
-      const url = new URL("https://api.twitterapi.io/twitter/tweet/advanced_search");
+      const url = new URL(`https://${host}/twitter/tweet/advanced_search`);
       url.searchParams.set("query", query);
       url.searchParams.set("queryType", "Latest");
       const response = await fetch(url, {
-        headers: { "X-API-Key": env.TWITTERAPI_KEY }
+        headers: { "X-API-Key": key },
+        redirect: "error"
       });
-      if (!response.ok) throw new Error(`TwitterAPI.io returned ${response.status}`);
+      if (!response.ok) throw new Error(`X search returned ${response.status}`);
       const payload = (await response.json()) as {
+        status?: string;
         tweets?: Array<Record<string, unknown>>;
         data?: { tweets?: Array<Record<string, unknown>> };
       };
-      const tweets = payload.tweets ?? payload.data?.tweets ?? [];
+      const tweets = payload.tweets ?? payload.data?.tweets;
+      if (payload.status === "error" || !Array.isArray(tweets)) {
+        throw new Error("Invalid X search response");
+      }
+      billablePosts += Math.max(1, tweets.length);
       for (const tweet of tweets.slice(0, 40)) {
         const id = String(tweet.id ?? tweet.tweet_id ?? "");
         const text = String(tweet.text ?? tweet.full_text ?? "").trim();
@@ -899,15 +911,17 @@ export async function fetchSocialEvidence(
     }
     const unique = [...new Map(posts.map((post) => [post.id, post])).values()].slice(0, 120);
     return unique.length
-      ? { posts: unique }
+      ? { posts: unique, ...estimate() }
       : {
           posts: [],
+          ...estimate(),
           degraded:
             "Social provenance: no matching X posts were found; the optional timeline was skipped and research continued"
         };
   } catch (error) {
     return {
       posts: [],
+      ...estimate(),
       degraded: `Social provenance: the optional X timeline was unavailable; research continued (${
         error instanceof Error ? error.message : "provider error"
       })`
