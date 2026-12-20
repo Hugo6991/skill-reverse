@@ -78,6 +78,7 @@ export interface AppEnv {
   PERPLEXITY_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   TWITTERAPI_KEY?: string;
+  BLIPBIRD_API_KEY?: string;
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
   ANON_SESSION_SECRET?: string;

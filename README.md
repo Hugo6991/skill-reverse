@@ -22,7 +22,7 @@ Production：[skill-reverse.vibeencode.dev](https://skill-reverse.vibeencode.dev
 - SQLite-backed Durable Objects 以全站 2 筆、每位使用者 1 筆的上限公平排程
 - Turnstile 後端 Siteverify
 - Perplexity Sonar Pro 結構化 research
-- TwitterAPI.io 定向創作者貼文搜尋；X 是可選 provenance lane，缺席或失敗時只降級、不阻塞報告
+- 定向創作者貼文搜尋；X 是可選 provenance lane，缺席或失敗時只降級、不阻塞報告
 - GitHub repo 優先辨識官方組織／團隊，沿 verified domain 與第一方網站查找社群連結，不強迫指定個人作者
 - O*NET 30.3 starter catalog 與 Professional Delta
 - 頂部導航、兩階段 URL composer、永久公開研究 archive 與可恢復進度頁
@@ -116,7 +116,8 @@ Runtime secrets 只存放於 Worker，不要新增到 GitHub Actions、repositor
 | `ANON_SESSION_SECRET` | generated | Signed anonymous session |
 | `SETUP_CAPABILITY` | generated | Deep doctor authorization |
 | `SETUP_COMPLETE` | generated | Unlocks public job creation |
-| `TWITTERAPI_KEY` | no | Social provenance; missing means degraded report |
+| `BLIPBIRD_API_KEY` | no | 選用付費 X 搜尋。直接設定 Worker secret 或本機 `.dev.vars`，優先於舊金鑰。 |
+| `TWITTERAPI_KEY` | no | 僅供已停用的 TwitterAPI.io 使用。兩者留空時略過 X 搜尋。 |
 | `CF_ACCESS_TEAM_DOMAIN` | yes | Cloudflare Access issuer for owner moderation |
 | `CF_ACCESS_AUD` | yes | Cloudflare Access application audience |
 | `CF_ACCESS_ALLOWED_EMAIL` | yes | Owner email accepted by the Worker after Access verification |
@@ -129,7 +130,7 @@ Production 可以使用 owner 自己的 provider accounts，但應為這個網�
 
 1. 在 Perplexity 建立專用 key，先只加入少量 prepaid credits，並關閉 Auto reload。應用固定使用 Sonar Pro 的 low search context，另由 Worker 的單工作與每日預算閘門控制建立研究工作。
 2. OpenRouter 使用獨立 key，預設模型為 `openai/gpt-5.6-terra`。最終 synthesis 故障時可保留 Perplexity 草稿並標記降級；但雙語報告仍需要 OpenRouter 完成英文翻譯，因此 production 必須設定此 key。
-3. TwitterAPI.io key 是可選能力。使用獨立 key 與有限餘額；額度用完時只會降級 social provenance，不會讓整份報告失敗。
+3. X 搜尋為選用功能。每次最多查詢三個首頁。Blipbird 依去重前的回傳筆數計費，成功的空頁也按一筆估算。使用獨立 key 與有限餘額；額度用完時只會降級 social provenance，不會讓整份報告失敗。
 4. 在 Cloudflare Turnstile 建立 Managed widget，hostname 至少允許 `skill-reverse.vibeencode.dev`；保留 `skill-reverse.6991hugo.workers.dev` 可讓原始 Worker URL 繼續作為緊急回退。
 5. 執行 `pnpm setup:prod`。Wizard 會辨識已存在的 Worker provider secrets，允許沿用而不必再次顯示或貼上；新增 secrets 仍只透過 stdin 寫入 Worker，永遠不進 GitHub、build variables 或前端 bundle。
 
@@ -227,7 +228,7 @@ node scripts/release-smoke.mjs https://example-preview.workers.dev
 ## 證據規則
 
 - Browser Run 直接取得的公開內容標記為 `verified_at_retrieval`
-- TwitterAPI.io 原文標記為 `verified-at-retrieval via third-party provider`
+- X 貼文原文標記為 `verified-at-retrieval via third-party provider`
 - Perplexity citations 在原始 URL 未直接取得前標記為 `inherited`
 - 只有第一方來源確認的 X handle 才會啟動貼文搜尋；Perplexity 候選不得自動升級為已驗證身份
 - 組織 repository 的 contributors 只作維護證據，不會被自動寫成原作者
@@ -240,7 +241,7 @@ node scripts/release-smoke.mjs https://example-preview.workers.dev
 
 O*NET 是美國勞工部贊助的職業資料庫。本專案 starter catalog 依 O*NET Database 30.3 整理，資料引用連回對應 occupation summary。O*NET database 採 [CC BY 4.0](https://www.onetcenter.org/license_agreements.html)；衍生資料必須保留 attribution 與修改說明。
 
-TwitterAPI.io 是獨立第三方服務，與 X Corp. 無關。應用只使用讀取 endpoint，且不保存完整 timeline。
+Blipbird 與 TwitterAPI.io 是獨立第三方服務，與 X Corp. 無關。應用只使用讀取 endpoint，且不保存完整 timeline。
 
 專案程式碼採 [MIT License](./LICENSE)。
 

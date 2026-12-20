@@ -1865,9 +1865,10 @@ app.get("/api/health", async (c) => {
     detail:
       c.env.TURNSTILE_SITE_KEY && c.env.TURNSTILE_SECRET_KEY ? "configured" : "missing"
   };
+  const socialConfigured = Boolean(c.env.BLIPBIRD_API_KEY?.trim() || c.env.TWITTERAPI_KEY);
   checks.social = {
-    ok: Boolean(c.env.TWITTERAPI_KEY),
-    detail: c.env.TWITTERAPI_KEY ? "configured" : "optional provider unavailable"
+    ok: socialConfigured,
+    detail: socialConfigured ? "configured" : "optional provider unavailable"
   };
 
   const requiredCheckNames = ["database", "perplexity", "openrouter", "turnstile"];

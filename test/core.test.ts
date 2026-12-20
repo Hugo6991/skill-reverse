@@ -1371,3 +1371,56 @@ describe("demo dossier", () => {
     expect(demoReport.occupation.version).toBe("30.3");
   });
 });
+
+describe("targeted X search", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const creator = { kind: "organization" as const, name: "Lab", handle: "lab", evidenceUrls: [] };
+  const target = "https://github.com/lab/research-tool";
+  const post = { id: "42", text: "workflow notes" };
+
+  it("counts returned rows before deduplication and includes the empty-page minimum", async () => {
+    const fetchPage = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ tweets: Array(33).fill(post), has_next_page: true }))
+      .mockResolvedValueOnce(Response.json({ tweets: [] }))
+      .mockResolvedValueOnce(Response.json({ data: { tweets: [post] } }));
+    vi.stubGlobal("fetch", fetchPage);
+    const result = await fetchSocialEvidence(
+      { BLIPBIRD_API_KEY: "new", TWITTERAPI_KEY: "old" } as AppEnv, creator, target
+    );
+    expect(result.posts).toMatchObject([{ id: "42", url: "https://x.com/lab/status/42" }]);
+    expect(result.estimatedCents).toBe(2);
+    const queries = fetchPage.mock.calls.map(([input, init]) => {
+      const url = new URL(String(input));
+      expect(url.origin + url.pathname).toBe("https://api.blipbird.com/twitter/tweet/advanced_search");
+      expect(url.searchParams.get("queryType")).toBe("Latest");
+      expect(init).toMatchObject({ headers: { "X-API-Key": "new" }, redirect: "error" });
+      return url.searchParams.get("query");
+    });
+    expect(queries).toEqual(['from:lab "research-tool"', "from:lab design", "from:lab workflow"]);
+  });
+
+  it("keeps the estimate for an earlier page on provider failure without fallback", async () => {
+    const fetchPage = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ tweets: [] }))
+      .mockResolvedValueOnce(Response.json({ status: "error" }));
+    vi.stubGlobal("fetch", fetchPage);
+    const result = await fetchSocialEvidence(
+      { BLIPBIRD_API_KEY: "new" } as AppEnv, creator, target
+    );
+    expect(result.degraded).toContain("research continued");
+    expect(result.estimatedCents).toBe(1);
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the legacy key on its original host", async () => {
+    const fetchPage = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 410 }));
+    vi.stubGlobal("fetch", fetchPage);
+    const result = await fetchSocialEvidence({ TWITTERAPI_KEY: "old" } as AppEnv, creator, target);
+    expect(result.degraded).toContain("410");
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(new URL(String(fetchPage.mock.calls[0][0])).host).toBe("api.twitterapi.io");
+  });
+});
